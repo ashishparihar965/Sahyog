@@ -59,7 +59,7 @@ const report = async (req, res) => {
       latitude: parseFloat(latitude),
       longitude: parseFloat(longitude),
       excludeUserId: req.user.id,
-      radiusKm: 10,
+      radiusKm: 50,
     })
 
     if (nearbyUserIds.length > 0) {
@@ -68,7 +68,7 @@ const report = async (req, res) => {
         userIds: nearbyUserIds,
         type: 'missing_report',
         title: 'Missing person reported nearby',
-        message: `${name} was reported missing within 10km of your location`,
+        message: `${name} was reported missing within 50km of your location`,
         data: {
           missing_person_id: missing.id,
           city,

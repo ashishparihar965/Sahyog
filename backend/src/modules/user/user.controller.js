@@ -35,6 +35,11 @@ const updateProfile = async (req, res) => {
       payload.avatar_url = await uploadUserAvatar(req.file)
     }
 
+    if (payload.latitude !== undefined && payload.longitude !== undefined) {
+      payload.latitude = parseFloat(payload.latitude)
+      payload.longitude = parseFloat(payload.longitude)
+    }
+
     const user = await userService.updateProfile(req.user.id, payload)
 
     return res.status(200).json({

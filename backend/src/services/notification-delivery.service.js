@@ -132,40 +132,35 @@ const toFiniteCoordinate = (value) => {
 const getNearbyBloodAlertUserIds = async ({
   latitude,
   longitude,
-  bloodGroup,
   excludeUserId,
-  radiusKm = 10,
+  radiusKm = 50,
 }) => {
   const lat = toFiniteCoordinate(latitude)
   const lng = toFiniteCoordinate(longitude)
-  if (lat === null || lng === null || !bloodGroup) return []
+  if (lat === null || lng === null) return []
 
   const radiusMeters = Number(radiusKm) * 1000
   const result = await query(
     `SELECT DISTINCT u.id
      FROM users u
-     JOIN blood_donors bd ON bd.user_id = u.id
      LEFT JOIN user_settings us ON us.user_id = u.id
-     WHERE u.is_active = true
-       AND bd.is_available = true
-       AND bd.blood_group = $3
-       AND ($4::uuid IS NULL OR u.id <> $4)
+     WHERE 1=1
+       AND ($3::uuid IS NULL OR u.id <> $3)
        AND COALESCE(us.blood_alerts, true) = true
-       AND COALESCE(u.location, bd.location) IS NOT NULL
+       AND u.location IS NOT NULL
        AND ST_DWithin(
-         COALESCE(u.location, bd.location),
+         u.location,
          ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-         $5
+         $4
        )
        AND ST_DWithin(
-         COALESCE(u.location, bd.location),
+         u.location,
          ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
-         LEAST(COALESCE(us.alert_radius_km, 25), $6) * 1000
+         LEAST(COALESCE(us.alert_radius_km, 50), $5) * 1000
        )`,
     [
       lng,
       lat,
-      bloodGroup,
       excludeUserId || null,
       radiusMeters,
       Number(radiusKm),
@@ -190,7 +185,7 @@ const getNearbyMissingAlertUserIds = async ({
     `SELECT DISTINCT u.id
      FROM users u
      LEFT JOIN user_settings us ON us.user_id = u.id
-     WHERE u.is_active = true
+     WHERE 1=1
        AND ($3::uuid IS NULL OR u.id <> $3)
        AND COALESCE(us.missing_alerts, true) = true
        AND u.location IS NOT NULL
@@ -216,6 +211,63 @@ const getNearbyMissingAlertUserIds = async ({
   return result.rows.map((row) => row.id)
 }
 
+const getNearbyFundAlertUserIds = async ({
+  latitude,
+  longitude,
+  sourceUserId,
+  excludeUserId,
+  radiusKm = 50,
+}) => {
+  let lat = toFiniteCoordinate(latitude)
+  let lng = toFiniteCoordinate(longitude)
+
+  if ((lat === null || lng === null) && sourceUserId) {
+    const sourceUser = await query(
+      `SELECT ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
+       FROM users
+       WHERE id = $1 AND location IS NOT NULL`,
+      [sourceUserId]
+    )
+
+    if (sourceUser.rows.length > 0) {
+      lat = toFiniteCoordinate(sourceUser.rows[0].latitude)
+      lng = toFiniteCoordinate(sourceUser.rows[0].longitude)
+    }
+  }
+
+  if (lat === null || lng === null) return []
+
+  const radiusMeters = Number(radiusKm) * 1000
+  const result = await query(
+    `SELECT DISTINCT u.id
+     FROM users u
+     LEFT JOIN user_settings us ON us.user_id = u.id
+     WHERE 1=1
+       AND ($3::uuid IS NULL OR u.id <> $3)
+       AND COALESCE(us.fund_alerts, true) = true
+       AND u.location IS NOT NULL
+       AND ST_DWithin(
+         u.location,
+         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+         $4
+       )
+       AND ST_DWithin(
+         u.location,
+         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography,
+         LEAST(COALESCE(us.alert_radius_km, 50), $5) * 1000
+       )`,
+    [
+      lng,
+      lat,
+      excludeUserId || null,
+      radiusMeters,
+      Number(radiusKm),
+    ]
+  )
+
+  return result.rows.map((row) => row.id)
+}
+
 module.exports = {
   getUserFcmTokens,
   upsertUserFcmToken,
@@ -225,4 +277,5 @@ module.exports = {
   deliverNotificationToUsers,
   getNearbyBloodAlertUserIds,
   getNearbyMissingAlertUserIds,
+  getNearbyFundAlertUserIds,
 }

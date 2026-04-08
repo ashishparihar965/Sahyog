@@ -74,7 +74,7 @@ const createRequest = async (req, res) => {
       longitude: parseFloat(longitude),
       bloodGroup: blood_group,
       excludeUserId: req.user.id,
-      radiusKm: 10,
+      radiusKm: 50,
     })
 
     if (donorIds.length > 0) {

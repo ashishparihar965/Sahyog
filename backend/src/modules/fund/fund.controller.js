@@ -2,6 +2,8 @@ const fundService = require('./fund.service')
 const { uploadFundCampaignAsset } = require('../../services/r2.service')
 const {
   deliverNotificationToUser,
+  deliverNotificationToUsers,
+  getNearbyFundAlertUserIds,
 } = require('../../services/notification-delivery.service')
 
 /**
@@ -77,9 +79,37 @@ const createCampaign = async (req, res) => {
       end_date,
     })
 
+    const nearbyUserIds = await getNearbyFundAlertUserIds({
+      latitude: campaign?.latitude,
+      longitude: campaign?.longitude,
+      sourceUserId: req.user.id,
+      excludeUserId: req.user.id,
+      radiusKm: 50,
+    })
+
+    if (nearbyUserIds.length > 0) {
+      await deliverNotificationToUsers({
+        io: req.app.get('io'),
+        userIds: nearbyUserIds,
+        type: 'fund_campaign',
+        title: 'New fundraising campaign nearby',
+        message: `${title} campaign was created within 50km of your location`,
+        data: {
+          campaign_id: campaign.id,
+          campaign_title: title,
+          city: campaign?.city || null,
+        },
+      })
+    }
+
     const io = req.app.get('io')
     if (io) {
-      io.emit('fund:new_campaign', { ...campaign, creator_name: req.user.name })
+      nearbyUserIds.forEach((userId) => {
+        io.to(`user:${userId}`).emit('fund:new_campaign', {
+          ...campaign,
+          creator_name: req.user.name,
+        })
+      })
       io.emit('dashboard:refresh')
       io.emit('leaderboard:refresh')
     }

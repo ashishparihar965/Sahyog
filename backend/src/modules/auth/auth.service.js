@@ -64,7 +64,7 @@ const registerWithEmail = async (data) => {
   if (latitude && longitude) {
     insertSQL = `INSERT INTO users (name, email, password_hash, phone, city, state, address, location)
      VALUES ($1, $2, $3, $4, $5, $6, $7, ST_SetSRID(ST_MakePoint($8, $9), 4326)::geography)
-     RETURNING *`
+      RETURNING *, ST_Y(location::geometry) as latitude, ST_X(location::geometry) as longitude`
     params = [
       name,
       normalizedEmail,
@@ -79,7 +79,7 @@ const registerWithEmail = async (data) => {
   } else {
     insertSQL = `INSERT INTO users (name, email, password_hash, phone, city, state, address)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
-     RETURNING *`
+      RETURNING *, ST_Y(location::geometry) as latitude, ST_X(location::geometry) as longitude`
     params = [
       name,
       normalizedEmail,
@@ -109,6 +109,8 @@ const registerWithEmail = async (data) => {
       email: user.email,
       city: user.city,
       state: user.state,
+      latitude: user.latitude || null,
+      longitude: user.longitude || null,
       trust_score: user.trust_score,
       is_verified: user.is_verified,
     },
@@ -125,9 +127,11 @@ const loginWithEmail = async (email, password) => {
 
   const normalizedEmail = normalizeEmail(email)
 
-  const result = await query('SELECT * FROM users WHERE LOWER(email) = $1', [
-    normalizedEmail,
-  ])
+  const result = await query(
+    `SELECT *, ST_Y(location::geometry) as latitude, ST_X(location::geometry) as longitude
+     FROM users WHERE LOWER(email) = $1`,
+    [normalizedEmail]
+  )
   if (result.rows.length === 0) {
     throw createAuthError(
       'No account found with this email. Please register first.',
@@ -178,6 +182,8 @@ const loginWithEmail = async (email, password) => {
       email: user.email,
       city: user.city,
       state: user.state,
+      latitude: user.latitude || null,
+      longitude: user.longitude || null,
       trust_score: user.trust_score,
       is_verified: user.is_verified,
     },
@@ -201,9 +207,11 @@ const loginWithGoogle = async (idToken) => {
   let user = null
   let isNewUser = false
 
-  const byEmail = await query('SELECT * FROM users WHERE LOWER(email) = $1', [
-    email,
-  ])
+  const byEmail = await query(
+    `SELECT *, ST_Y(location::geometry) as latitude, ST_X(location::geometry) as longitude
+     FROM users WHERE LOWER(email) = $1`,
+    [email]
+  )
   if (byEmail.rows.length > 0) {
     user = byEmail.rows[0]
   }
@@ -217,7 +225,7 @@ const loginWithGoogle = async (idToken) => {
     isNewUser = true
   } else if (!user.name && name) {
     const updateResult = await query(
-      `UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      `UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2 RETURNING *, ST_Y(location::geometry) as latitude, ST_X(location::geometry) as longitude`,
       [name, user.id]
     )
     user = updateResult.rows[0]
@@ -238,6 +246,8 @@ const loginWithGoogle = async (idToken) => {
       email: user.email,
       city: user.city,
       state: user.state,
+      latitude: user.latitude || null,
+      longitude: user.longitude || null,
       trust_score: user.trust_score,
       is_verified: user.is_verified,
     },
