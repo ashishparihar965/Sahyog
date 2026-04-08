@@ -27,8 +27,18 @@ const server = http.createServer(app)
 // Required so express-rate-limit can read client IP from X-Forwarded-For safely.
 app.set('trust proxy', 1)
 
-const allowedOrigins = [
-  'http://localhost:5173',
+const normalizeOrigin = (value) => {
+  const raw = String(value || '').trim()
+  if (!raw) return null
+
+  try {
+    return new URL(raw).origin
+  } catch {
+    return null
+  }
+}
+
+const envOrigins = [
   ...(process.env.FRONTEND_URLS || '')
     .split(',')
     .map((origin) => origin.trim())
@@ -36,10 +46,22 @@ const allowedOrigins = [
   ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL.trim()] : []),
 ]
 
+const allowedOrigins = new Set(
+  [
+    'http://localhost:5173',
+    'http://localhost:3000',
+    'https://sahyog.ashparx.com',
+    ...envOrigins,
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+)
+
 const isAllowedOrigin = (origin) => {
   // Allow non-browser clients (curl, health checks) without Origin header.
   if (!origin) return true
-  return allowedOrigins.includes(origin)
+  const normalizedOrigin = normalizeOrigin(origin)
+  return normalizedOrigin ? allowedOrigins.has(normalizedOrigin) : false
 }
 
 const corsOriginHandler = (origin, callback) => {
